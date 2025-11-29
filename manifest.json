@@ -1,0 +1,21 @@
+{
+  "name": "VirtualChatOS",
+  "short_name": "ChatOS",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "description": "虚拟聊天与系统模拟",
+  "icons": [
+    {
+      "src": "https://i.postimg.cc/DZHdV88x/chan-135.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://i.postimg.cc/DZHdV88x/chan-135.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

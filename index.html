@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>虚拟聊天终端</title>
+    <meta name="theme-color" content="#FFFFFF"/>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://i.postimg.cc/VLDv52F8/chan-21.png">
+    
+    <!-- 引入外部样式库 -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+
+    <!-- 引入外部脚本库 -->
+    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+    <script src="https://unpkg.com/dompurify@2.3.8/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+
+<body>
+    <!-- 用于裁剪形状的 SVG 定义 -->
+    <svg width="0" height="0" style="position:absolute;">
+      <defs>
+        <clipPath id="heart-clip" clipPathUnits="objectBoundingBox">
+          <path d="M0.5,1 C0.1,0.8,0,0.45,0.5,0.2 C1,0.45,0.9,0.8,0.5,1 Z" />
+        </clipPath>
+      </defs>
+    </svg>
+
+    <div class="phone-screen">
+        <!-- 主屏幕 -->
+        <div id="home-screen" class="screen active"></div>
+
+        <!-- 聊天列表屏幕 -->
+        <div id="chat-list-screen" class="screen">
+            <header class="app-header">
+                <button class="back-btn" data-target="home-screen">‹</button>
+                <div class="title-container">
+                    <h1 class="title">消息列表</h1>
+                </div>
+                <div class="action-btn-group">
+                    <button class="action-btn" id="create-group-btn" title="新建群组">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    </button>
+                    <button class="action-btn" id="import-character-card-btn" title="导入角色卡">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    </button>
+                    <button class="action-btn" id="add-chat-btn">+</button>
+                </div>
+            </header>
+            <main class="content">
+                <ul class="list-container" id="chat-list-container"></ul>
+                <div class="placeholder-text" id="no-chats-placeholder" style="display: none;">
+                    <p>列表为空</p>
+                    <p>点击右上角“+”开始新的对话</p>
+                </div>
+            </main>
+        </div>
+
+        <!-- 聊天室屏幕 -->
+        <div id="chat-room-screen" class="screen">
+            <header class="app-header" id="chat-room-header-default">
+                <button class="back-btn" data-target="chat-list-screen">‹</button>
+                <div class="title-container">
+                    <h1 class="title" id="chat-room-title">...</h1>
+                    <div class="subtitle" id="chat-room-subtitle">
+                        <div class="online-indicator"></div>
+                        <span id="chat-room-status-text">在线</span>
+                    </div>
+                </div>
+                <div class="action-btn-group">
+                    <button class="action-btn" id="peek-btn">
+                        <img src="https://i.postimg.cc/m2DRpk7v/chan-39.png" alt="查看详情" style="width: 28px; height: 28px;">
+                    </button>
+                    <button class="action-btn" id="chat-settings-btn"><img src="https://i.postimg.cc/nhwP4pQy/chan-73.png" alt="设置"></button>
+                </div>
+            </header>
+            <header class="app-header" id="chat-room-header-select" style="display: none;">
+                <button class="action-btn" id="cancel-multi-select-btn">取消</button>
+                <div class="title-container">
+                    <h1 class="title" id="multi-select-title">批量操作</h1>
+                </div>
+                <div class="placeholder"></div>
+            </header>
+            <main class="content">
+                <div class="message-area" id="message-area"></div>
+                <div class="typing-indicator" id="typing-indicator"></div>
+            </main>
+            <div class="chat-input-wrapper">
+                <div id="sticker-bar">
+                    <!-- 功能栏按钮将通过 JS 动态绑定事件 -->
+                    <button class="sticker-bar-btn" id="regenerate-btn" title="重新生成"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65,6.35C16.2,4.9,14.21,4,12,4A8,8,0,0,0,4,12A8,8,0,0,0,12,20C15.73,20,18.84,17.45,19.73,14H17.65C16.83,16.33,14.61,18,12,18A6,6,0,0,1,6,12A6,6,0,0,1,12,6C13.66,6,15.14,6.69,16.22,7.78L13,11H20V4L17.65,6.35Z" /></svg></button>
+                    <button class="sticker-bar-btn" id="sticker-toggle-btn"><svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></svg></button>
+                    <button class="sticker-bar-btn" id="photo-video-btn"><svg viewBox="0 0 24 24"><path d="M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"/></svg></button>
+                    <button class="sticker-bar-btn" id="image-recognition-btn"><svg viewBox="0 0 24 24"><path d="M21.58,16.09L19.66,18L18.24,16.58L21,13.83C21.39,13.44 22,13.44 22.39,13.83L23.17,14.61C23.56,15 23.56,15.64 23.17,16.03L21.58,17.62M20.13,12.25L18.71,13.66L20.41,15.36L21.83,13.94L20.13,12.25M5.93,19H5C3.9,19 3,18.1 3,17V5C3,3.9 3.9,3 5,3H19C20.1,3 21,3.9 21,5V11.08L19,13.08V5H5V17H5.93L13.5,9.43L16.29,12.21L12.08,16.42L5.93,19Z"/></svg></button>
+                    <button class="sticker-bar-btn" id="voice-message-btn"><svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg></button>
+                    <button class="sticker-bar-btn" id="wallet-btn"><svg viewBox="0 0 24 24"><path d="M20 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V6C22 4.9 21.1 4 20 4ZM20 18H4V8H20V18ZM4 6H20V6H4Z"/></svg></button>
+                    <button class="sticker-bar-btn" id="gift-btn"><svg viewBox="0 0 24 24"><path d="M20,8L12,13L4,8V6H20M20,4H4A2,2 0 0,0 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6A2,2 0 0,0 20,4M12.5,18C12.5,17.29 12.17,16.65 11.64,16.27C12.17,15.89 12.5,15.26 12.5,14.55C12.5,13.6 11.83,12.79 11,12.58V12H13V10H11V8H13V6H11V5C11,4.45 10.55,4 10,4H8C7.45,4 7,4.45 7,5V6H9V8H7V10H9V12H7V12.58C6.17,12.79 5.5,13.6 5.5,14.55C5.5,15.26 5.83,15.89 6.36,16.27C5.83,16.65 5.5,17.29 5.5,18H12.5Z"/></svg></button>
+                    <button class="sticker-bar-btn" id="time-skip-btn"><svg viewBox="0 0 24 24"><path d="M4 5v14l7-7-7-7zm9 0v14l7-7-7-7z"></path></svg></button>
+                    <button class="sticker-bar-btn" id="placeholder-plus-btn"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
+                </div>
+                <div id="reply-preview-bar">
+                    <div class="reply-preview-content">
+                        <span class="reply-preview-name"></span>
+                        <p class="reply-preview-text"></p>
+                    </div>
+                    <button id="cancel-reply-btn">×</button>
+                </div>
+                <div class="message-input-area" id="message-input-default">
+                    <input type="text" id="message-input" placeholder="输入消息...">
+                    <button id="send-message-btn" class="icon-btn send-btn">➤</button>
+                    <button id="get-reply-btn" class="icon-btn">
+                        <svg viewBox="0 0 24 24"><path d="M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 1,1 20,12A8,8 0 0,1 12,20M16.24,7.76C15.07,6.58 13.53,6 12,6V12L7.76,16.24C10.1,18.58 13.9,18.58 16.24,16.24C18.58,13.9 18.58,10.1 16.24,7.76Z"/></svg>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 表情面板、扩展面板、多选栏等辅助组件 -->
+            <div id="multi-select-bar">
+                <span id="select-count">已选择 0 项</span>
+                <button class="btn btn-danger" id="delete-selected-btn" style="width: auto; padding: 8px 16px;">删除</button>
+            </div>
+            <div id="sticker-modal">
+                <div class="header">
+                    <span>我的表情</span>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn btn-neutral btn-small" id="manage-stickers-btn">管理</button>
+                        <button class="btn btn-primary btn-small" id="batch-add-sticker-btn" style="background-color: var(--accent-color);">批量导入</button>
+                        <button class="btn btn-primary btn-small" id="add-new-sticker-btn">添加</button>
+                    </div>
+                </div>
+                <div class="sticker-grid" id="sticker-grid-container"></div>
+                <div id="sticker-manage-bar" style="display: none; padding: 10px; border-top: 1px solid #eee; background: #f7f7f7;">
+                    <button class="btn btn-danger" id="delete-selected-stickers-btn" style="width: 100%;">删除已选 (0)</button>
+                </div>
+            </div>
+            <div id="chat-expansion-panel">
+                <div class="sticker-grid" id="chat-expansion-grid"></div>
+            </div>
+        </div>
+
+        <!-- 世界书屏幕 -->
+        <div id="world-book-screen" class="screen">
+            <header class="app-header">
+                <button class="back-btn" data-target="home-screen">‹</button>
+                <div class="title-container"><h1 class="title">设定集</h1></div>
+                <div class="action-btn-group">
+                    <button class="action-btn" id="add-world-book-btn">+</button>
+                    <button class="action-btn" id="cancel-wb-multi-select-btn" style="display: none; font-size: 16px;">取消</button>
+                </div>
+            </header>
+            <main class="content">
+                <ul class="list-container" id="world-book-list-container"></ul>
+                <div class="placeholder-text" id="no-world-books-placeholder" style="display: none;">
+                    <p>暂无设定</p>
+                    <p>点击右上角“+”添加新设定</p>
+                </div>
+            </main>
+            <div id="world-book-multi-select-bar" style="display: none;">
+                <span id="world-book-select-count">已选择 0 项</span>
+                <button class="btn btn-danger" id="delete-selected-world-books-btn" style="width: auto; padding: 8px 16px;">删除</button>
+            </div>
+        </div>
+
+        <!-- 编辑世界书屏幕 -->
+        <div id="edit-world-book-screen" class="screen">
+            <header class="app-header">
+                <button class="back-btn" data-target="world-book-screen">‹</button>
+                <div class="title-container"><h1 class="title" id="edit-world-book-title">编辑设定</h1></div>
+                <div class="placeholder"></div>
+            </header>
+            <main class="content">
+                <form id="edit-world-book-form">
+                    <input type="hidden" id="world-book-id">
+                    <div class="form-group">
+                        <label for="world-book-name">条目名称</label>
+                        <input type="text" id="world-book-name" placeholder="例如：世界观、魔法体系" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="world-book-category">分类</label>
+                        <input type="text" id="world-book-category" placeholder="例如：人物、地点">
+                    </div>
+                    <div class="form-group">
+                        <label for="world-book-content">内容描述</label>
+                        <textarea id="world-book-content" rows="8" placeholder="详细描述..." required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>注入位置</label>
+                        <div class="form-group radio-group">
+                            <label><input type="radio" name="world-book-position" value="before" checked> 前置</label>
+                            <label><input type="radio" name="world-book-position" value="after"> 后置</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </form>
+            </main>
+        </div>
+
+        <!-- API 设置屏幕 -->
+        <div id="api-settings-screen" class="screen"></div>
+
+        <!-- 壁纸设置屏幕 -->
+        <div id="wallpaper-screen" class="screen"></div>
+
+        <!-- 字体设置屏幕 -->
+        <div id="font-settings-screen" class="screen"></div>
+
+        <!-- 自定义屏幕 -->
+        <div id="customize-screen" class="screen"></div>
+
+        <!-- 教程屏幕 -->
+        <div id="tutorial-screen" class="screen"></div>
+
+        <!-- 存储分析屏幕 -->
+        <div id="storage-analysis-screen" class="screen"></div>
+
+        <!-- 论坛屏幕 -->
+        <div id="forum-screen" class="screen"></div>
+        <div id="forum-post-detail-screen" class="screen"></div>
+
+        <!-- 专注模式屏幕 -->
+        <div id="pomodoro-screen" class="screen"></div>
+        <div id="pomodoro-focus-screen" class="screen"></div>
+
+        <!-- 回忆日记屏幕 -->
+        <div id="memory-journal-screen" class="screen"></div>
+        <div id="memory-journal-detail-screen" class="screen"></div>
+
+        <!-- 偷看相关屏幕 -->
+        <div id="peek-screen" class="screen"></div>
+        <div id="peek-messages-screen" class="screen"></div>
+        <div id="peek-conversation-screen" class="screen"></div>
+        <div id="peek-memos-screen" class="screen"></div>
+        <div id="peek-memo-detail-screen" class="screen"></div>
+        <div id="peek-cart-screen" class="screen"></div>
+        <div id="peek-transfer-station-screen" class="screen"></div>
+        <div id="peek-browser-screen" class="screen"></div>
+        <div id="peek-drafts-screen" class="screen"></div>
+        <div id="peek-album-screen" class="screen"></div>
+        <div id="peek-steps-screen" class="screen"></div>
+        <div id="peek-unlock-screen" class="screen"></div>
+
+        <!-- 预留屏幕 -->
+        <div id="music-screen" class="screen"></div>
+        <div id="diary-screen" class="screen"></div>
+        <div id="piggy-bank-screen" class="screen"></div>
+        <div id="storage-screen" class="screen"></div>
+
+        <!-- 全局组件：Toast 通知 -->
+        <div id="toast-notification" class="toast">
+            <img class="toast-avatar" src="" alt="avatar">
+            <div class="toast-content">
+                <div class="toast-name"></div>
+                <div class="toast-message"></div>
+            </div>
+        </div>
+
+        <!-- 全局隐藏输入框 (文件上传) -->
+        <input type="file" id="image-upload-input" accept="image/*" style="display:none;">
+        <input type="file" id="import-data-input" accept=".ee" style="display: none;">
+        <input type="file" id="character-card-input" accept="image/png,application/json" style="display: none;">
+
+        <!-- 各种模态框 (Modal Windows) -->
+        <!-- 消息编辑模态框 -->
+        <div id="message-edit-modal" class="modal-overlay">
+            <div class="modal-window">
+                <h3>编辑消息</h3>
+                <form id="message-edit-form">
+                    <div class="form-group"><textarea id="message-edit-textarea" rows="6" required></textarea></div>
+                    <div style="display: flex; gap: 10px; margin-top: 20px;">
+                        <button type="submit" class="btn btn-primary" style="flex: 1;">保存</button>
+                        <button type="button" id="cancel-edit-modal-btn" class="btn btn-neutral" style="flex: 1;">取消</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 添加角色模态框 -->
+        <div id="add-char-modal" class="modal-overlay">
+            <div class="modal-window">
+                <h3>新建角色</h3>
+                <form id="add-char-form">
+                    <div class="form-group"><label for="char-real-name">角色姓名</label><input type="text" id="char-real-name" placeholder="角色的真实姓名" required></div>
+                    <div class="form-group"><label for="char-remark-name">备注名</label><input type="text" id="char-remark-name" placeholder="你对Ta的称呼" required></div>
+                    <div class="form-group"><label for="my-name-for-char">我的称呼</label><input type="text" id="my-name-for-char" placeholder="你希望Ta如何称呼你" required></div>
+                    <button type="submit" class="btn btn-primary">创建</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 更多模态框 (粘贴于此或在 app.js 中动态生成，为简洁起见，此处保留核心结构) -->
+        <div id="add-sticker-modal" class="modal-overlay">
+             <div class="modal-window">
+                <h3 id="add-sticker-modal-title">添加表情</h3>
+                <form id="add-sticker-form"><input type="hidden" id="sticker-edit-id">
+                    <div id="sticker-preview"><span>预览</span></div>
+                    <div class="form-group"><label>表情名称</label><input type="text" id="sticker-name" required></div>
+                    <div class="form-group"><label>URL</label><input type="url" id="sticker-url-input"></div>
+                    <p style="text-align:center; color:#888;">或</p>
+                    <input type="file" id="sticker-file-upload" accept="image/*" style="display:none;">
+                    <label for="sticker-file-upload" class="btn btn-secondary">上传本地图片</label>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </form>
+            </div>
+        </div>
+        
+        <!-- 侧边栏 (Sidebars) -->
+        <div id="chat-settings-sidebar" class="settings-sidebar">
+            <div class="header">聊天设置</div>
+            <div class="content">
+                <form id="chat-settings-form">
+                    <!-- 动态内容 -->
+                </form>
+                <hr style="border:none; border-top:1px solid #eee; margin: 20px 0;">
+                <button type="button" class="btn btn-danger" id="clear-chat-history-btn">清空聊天记录</button>
+            </div>
+        </div>
+        
+        <div id="group-settings-sidebar" class="settings-sidebar">
+             <div class="header">群组设置</div>
+             <div class="content"><form id="group-settings-form"></form></div>
+        </div>
+
+        <div id="pomodoro-settings-sidebar" class="settings-sidebar">
+            <div class="header">专注设置</div>
+            <div class="content"><form id="pomodoro-settings-form"></form></div>
+        </div>
+
+        <!-- 必要的空容器，用于 JS 动态注入 -->
+        <div id="batch-add-sticker-modal" class="modal-overlay"><div class="modal-window"><h3>批量导入表情</h3><form id="batch-add-sticker-form"><div class="form-group"><textarea id="sticker-urls-textarea" rows="8"></textarea></div><button type="submit" class="btn btn-primary">导入</button></form></div></div>
+        <div id="send-voice-modal" class="modal-overlay"><div class="modal-window"><h3>发送语音</h3><form id="send-voice-form"><div class="form-group"><textarea id="voice-text-input" rows="4"></textarea></div><div id="voice-duration-preview"></div><button type="submit" class="btn btn-primary">发送</button></form></div></div>
+        <div id="send-pv-modal" class="modal-overlay"><div class="modal-window"><h3>发送媒体</h3><form id="send-pv-form"><div class="form-group"><textarea id="pv-text-input" rows="4"></textarea></div><button type="submit" class="btn btn-primary">发送</button></form></div></div>
+        <div id="send-transfer-modal" class="modal-overlay"><div class="modal-window"><h3>转账</h3><form id="send-transfer-form"><input type="number" id="transfer-amount-input"><input type="text" id="transfer-remark-input"><button type="submit" class="btn btn-primary">发送</button></form></div></div>
+        <div id="send-gift-modal" class="modal-overlay"><div class="modal-window"><h3>送礼</h3><form id="send-gift-form"><textarea id="gift-description-input" rows="4"></textarea><button type="submit" class="btn btn-primary">发送</button></form></div></div>
+        <div id="time-skip-modal" class="modal-overlay"><div class="modal-window"><h3>时间跳跃/系统旁白</h3><form id="time-skip-form"><textarea id="time-skip-input" rows="4"></textarea><button type="submit" class="btn btn-primary">发送</button></form></div></div>
+        <div id="world-book-selection-modal" class="modal-overlay"><div class="modal-window"><h3>关联设定</h3><ul id="world-book-selection-list"></ul><button class="btn btn-primary" id="save-world-book-selection-btn">确认</button></div></div>
+        <div id="create-group-modal" class="modal-overlay"><div class="modal-window"><h3>创建群组</h3><form id="create-group-form"><ul id="member-selection-list"></ul><input type="text" id="group-name-input"><button type="submit" class="btn btn-primary">创建</button></form></div></div>
+        
+        <!-- 操作菜单 (Action Sheets) -->
+        <div id="sticker-actionsheet" class="action-sheet-overlay"><div class="action-sheet"><button class="action-sheet-button" id="edit-sticker-btn">编辑</button><button class="action-sheet-button danger" id="delete-sticker-btn">删除</button></div></div>
+        <div id="receive-transfer-actionsheet" class="action-sheet-overlay"><div class="action-sheet"><button class="action-sheet-button" id="accept-transfer-btn">接收</button><button class="action-sheet-button danger" id="return-transfer-btn">退回</button></div></div>
+        <div id="add-member-actionsheet" class="action-sheet-overlay"><div class="action-sheet"><button class="action-sheet-button" id="invite-existing-member-btn">邀请现有角色</button><button class="action-sheet-button" id="create-new-member-btn">新建角色入群</button></div></div>
+
+        <!-- 额外功能模态框 -->
+        <div id="edit-group-member-modal" class="modal-overlay"><div class="modal-window"><h3 id="edit-group-member-title"></h3><form id="edit-group-member-form"><input type="hidden" id="editing-member-id"><div class="avatar-setting"><img id="edit-member-avatar-preview" class="avatar-preview"><input type="file" id="edit-member-avatar-upload" style="display:none"></div><input type="text" id="edit-member-group-nickname"><input type="text" id="edit-member-real-name"><textarea id="edit-member-persona"></textarea><button type="submit" class="btn btn-primary">保存</button></form></div></div>
+        <div id="invite-member-modal" class="modal-overlay"><div class="modal-window"><h3>邀请成员</h3><ul id="invite-member-selection-list"></ul><button class="btn btn-primary" id="confirm-invite-btn">确认</button></div></div>
+        <div id="create-member-for-group-modal" class="modal-overlay"><div class="modal-window"><h3>新建入群</h3><form id="create-member-for-group-form"><img id="create-group-member-avatar-preview" class="avatar-preview"><input type="file" id="create-group-member-avatar-upload" style="display:none"><input type="text" id="create-group-member-nickname"><input type="text" id="create-group-member-realname"><textarea id="create-group-member-persona"></textarea><button type="submit" class="btn btn-primary">创建</button></form></div></div>
+        <div id="group-recipient-selection-modal" class="modal-overlay"><div class="modal-window"><h3 id="group-recipient-selection-title"></h3><ul id="group-recipient-selection-list"></ul><button class="btn btn-primary" id="confirm-group-recipient-btn">确认</button></div></div>
+        
+        <!-- 杂项模态框 -->
+        <div id="peek-confirm-modal" class="modal-overlay"><div class="modal-window"><h3>确认查看对方手机？</h3><div style="display:flex;gap:10px"><button id="peek-confirm-yes" class="btn btn-primary">是</button><button id="peek-confirm-no" class="btn btn-neutral">否</button></div></div></div>
+        <div id="peek-wallpaper-modal" class="modal-overlay"><div class="modal-window"><h3>手机界面设置</h3><form id="peek-wallpaper-form"><input type="url" id="peek-wallpaper-url-input"><input type="file" id="peek-wallpaper-upload" style="display:none"><div id="peek-app-icons-settings"></div><input type="url" id="peek-unlock-avatar-url"><button id="save-peek-settings-btn" class="btn btn-primary">保存</button></form></div></div>
+        <div id="peek-photo-modal" class="modal-overlay"><div class="modal-window"><div id="peek-photo-image-container"></div><div id="peek-photo-description"></div></div></div>
+        <div id="heart-photo-modal" class="modal-overlay"><div class="modal-window"><h3>照片组件设置</h3><form id="heart-photo-form"><div id="heart-photo-preview"></div><input type="url" id="heart-photo-url-input"><input type="file" id="heart-photo-file-upload" style="display:none"><button type="submit" class="btn btn-primary">保存</button></form></div></div>
+        <div id="ins-widget-avatar-modal" class="modal-overlay"><div class="modal-window"><h3>组件头像设置</h3><form id="ins-widget-avatar-form"><input type="hidden" id="ins-widget-avatar-target"><div id="ins-widget-avatar-preview"></div><input type="url" id="ins-widget-avatar-url-input"><input type="file" id="ins-widget-avatar-file-upload" style="display:none"><button type="submit" class="btn btn-primary">保存</button></form></div></div>
+        <div id="pomodoro-create-modal" class="modal-overlay"><div class="modal-window"><h3>创建专注任务</h3><form id="pomodoro-create-form"><input type="text" id="pomodoro-task-name"><div class="radio-group-pills"><input type="radio" id="mode-countdown" name="pomodoro-mode" value="countdown" checked><label for="mode-countdown">倒计时</label><input type="radio" id="mode-stopwatch" name="pomodoro-mode" value="stopwatch"><label for="mode-stopwatch">正计时</label></div><div id="pomodoro-duration-options"><input type="number" id="pomodoro-custom-duration-input"></div><button type="submit" class="btn btn-primary">创建</button></form></div></div>
+        <div id="pomodoro-certificate-modal" class="modal-overlay"><div class="modal-window"><h3>任务完成</h3><div id="pomodoro-certificate-content"><span id="cert-task-name"></span><span id="cert-duration"></span><span id="cert-poke-count"></span></div><button id="forward-certificate-btn" class="btn btn-primary">分享</button><button id="close-certificate-btn" class="btn btn-neutral">关闭</button></div></div>
+        <div id="update-log-modal" class="modal-overlay"><div class="modal-window"><h3>系统更新</h3><div id="update-log-modal-content"></div><button id="close-update-log-modal" class="btn btn-primary">确认</button></div></div>
+        <div id="global-pomodoro-world-book-selection-modal" class="modal-overlay"><div class="modal-window"><h3>专注全局设定</h3><ul id="global-pomodoro-world-book-selection-list"></ul><button id="save-global-pomodoro-world-book-selection-btn" class="btn btn-primary">保存</button></div></div>
+        <div id="pomodoro-global-settings-sidebar" class="settings-sidebar"><div class="header">全局专注设置</div><div class="content"><form id="pomodoro-global-settings-form"><button type="button" class="btn btn-secondary" id="link-global-pomodoro-world-book-btn">关联设定</button></form></div></div>
+        
+        <!-- 日记与论坛模态框 -->
+        <div id="generate-journal-modal" class="modal-overlay"><div class="modal-window"><h3>生成日记</h3><form id="generate-journal-form"><div id="journal-range-info"></div><input type="number" id="journal-range-start"><input type="number" id="journal-range-end"><button type="submit" class="btn btn-primary">生成</button></form></div></div>
+        <div id="journal-worldbook-selection-modal" class="modal-overlay"><div class="modal-window"><h3>日记关联设定</h3><ul id="journal-worldbook-selection-list"></ul><button class="btn btn-primary" id="save-journal-worldbook-selection-btn">确认</button></div></div>
+        <div id="forum-binding-modal" class="modal-overlay"><div class="modal-window"><h3>论坛上下文绑定</h3><div class="forum-binding-tabs"><button class="tab-btn active" data-target="binding-content-worldbook">设定</button><button class="tab-btn" data-target="binding-content-char">角色</button><button class="tab-btn" data-target="binding-content-user">用户</button></div><div id="forum-binding-content-wrapper"><div id="binding-content-worldbook" class="forum-binding-content active"><ul id="forum-worldbook-list" class="binding-list"></ul></div><div id="binding-content-char" class="forum-binding-content"><ul id="forum-char-list" class="binding-list"></ul></div><div id="binding-content-user" class="forum-binding-content"><ul id="forum-user-list" class="binding-list"></ul></div></div><button id="confirm-forum-binding-btn" class="btn btn-primary">确认</button></div></div>
+        <div id="share-post-modal" class="modal-overlay"><div class="modal-window"><h3>分享帖子</h3><ul id="share-char-list"></ul><button id="confirm-share-btn" class="btn btn-primary">发送</button></div></div>
+        
+        <!-- 删除历史模态框 -->
+        <div id="delete-chunk-modal" class="modal-overlay"><div class="modal-window"><h3>批量删除消息</h3><form id="delete-chunk-form"><div id="delete-chunk-range-info"></div><input type="number" id="delete-range-start"><input type="number" id="delete-range-end"><button type="submit" class="btn btn-primary">下一步</button></form></div></div>
+        <div id="delete-chunk-confirm-modal" class="modal-overlay"><div class="modal-window"><h3>确认删除</h3><div id="delete-chunk-preview"></div><div style="display:flex;gap:10px"><button id="confirm-delete-chunk-btn" class="btn btn-danger">删除</button><button id="cancel-delete-chunk-btn" class="btn btn-neutral">取消</button></div></div></div>
+
+        <!-- 预设管理模态框 -->
+        <div id="bubble-presets-modal" class="modal-overlay" style="display:none"><div class="modal-window"><h3>气泡预设</h3><div id="bubble-presets-list"></div><button id="close-presets-modal" class="btn btn-primary">关闭</button></div></div>
+        <div id="mypersona-presets-modal" class="modal-overlay" style="display:none"><div class="modal-window"><h3>人设预设</h3><div id="mypersona-presets-list"></div><button id="mypersona-close-modal" class="btn btn-primary">关闭</button></div></div>
+        <div id="global-css-presets-modal" class="modal-overlay" style="display:none"><div class="modal-window"><h3>CSS预设</h3><div id="global-css-presets-list"></div><button id="global-css-close-modal" class="btn btn-primary">关闭</button></div></div>
+
+    </div>
+
+    <!-- 脚本引入顺序至关重要 -->
+    <script src="config.js"></script>
+    <script src="utils.js"></script>
+    <script src="app.js"></script>
+    
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').then(registration => {
+                    console.log('ServiceWorker registered');
+                }, err => {
+                    console.log('ServiceWorker registration failed: ', err);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
